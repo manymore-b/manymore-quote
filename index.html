@@ -332,6 +332,51 @@ html, body {
   margin-bottom: 12px;
   display: none;
 }
+.quote-focus-wrap {
+  display: none;
+}
+body.quote-focus .wrap > :not(.quote-focus-wrap) {
+  display: none !important;
+}
+body.quote-focus .quote-focus-wrap {
+  display: block;
+}
+.quote-focus-card {
+  background: var(--card);
+  border-radius: 20px;
+  padding: 20px;
+}
+.quote-focus-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 14px;
+}
+.btn-copy-full {
+  appearance: none;
+  flex: 1;
+  height: 44px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--key);
+  color: var(--on-key);
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.btn-back-calc {
+  appearance: none;
+  height: 44px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--fill);
+  color: var(--text);
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
 .note {
   margin-top: 12px;
   font-size: 12px;
@@ -364,12 +409,28 @@ html, body {
 
   <main class="grid" id="grid"></main>
 
-  <section class="card" id="previewCard" style="margin-top:12px; display:none;">
+  <section class="card" id="previewCard" style="margin-top:12px; display:none; cursor:pointer;">
     <div class="sec-head" style="margin-bottom:8px;">
       <h2 class="sec-title">고객 안내용 견적 문구</h2>
-      <span style="font-size:12px; color:var(--quiet);">길게 눌러서 복사하세요</span>
+      <div style="display:flex; gap:6px; align-items:center;">
+        <button type="button" class="btn-mini" id="copyBtnInline">전체 복사</button>
+      </div>
     </div>
     <pre id="quoteText" style="margin:0; padding:12px; border-radius:12px; background:var(--fill); font-family:inherit; font-size:13px; line-height:1.5; white-space:pre-wrap; user-select:text; -webkit-user-select:text;"></pre>
+    <p style="margin:8px 0 0; font-size:12px; color:var(--quiet);">문구 창을 누르면 견적 내용만 크게 볼 수 있어요</p>
+  </section>
+
+  <section class="quote-focus-wrap" id="quoteFocusWrap">
+    <div class="quote-focus-card">
+      <div class="sec-head" style="margin-bottom:10px;">
+        <h2 class="sec-title">고객 안내용 견적서</h2>
+      </div>
+      <pre id="quoteFocusText" style="margin:0; padding:14px; border-radius:12px; background:var(--fill); font-family:inherit; font-size:14px; line-height:1.6; white-space:pre-wrap; user-select:text; -webkit-user-select:text;"></pre>
+      <div class="quote-focus-actions">
+        <button type="button" class="btn-back-calc" id="backCalcBtn">← 돌아가기</button>
+        <button type="button" class="btn-copy-full" id="copyBtnFocus">전체 복사</button>
+      </div>
+    </div>
   </section>
 
   <p class="note">상단 「메뉴·가격 수정」에서 샵 이름과 메뉴·순서·금액을 바꾸면 이 기기 브라우저에 자동 저장됩니다.</p>
@@ -471,17 +532,21 @@ function updateHero(secs) {
 
   const previewCard = document.getElementById("previewCard");
   const quoteText = document.getElementById("quoteText");
+  const quoteFocusText = document.getElementById("quoteFocusText");
   if (lines.length) {
-    previewCard.style.display = "block";
-    quoteText.textContent = [
+    const fullQuote = [
       `[${shop} 네일 예상 견적 안내]`,
       ...lines.map(l => `• ${l.label} : ${formatWon(l.amount)}원`),
       "──────────",
       `총 예상 금액 : ${formatWon(total)}원`,
       "(손톱 상태 및 추가 디자인에 따라 변동될 수 있어요)"
     ].join("\n");
+    previewCard.style.display = "block";
+    quoteText.textContent = fullQuote;
+    quoteFocusText.textContent = fullQuote;
   } else {
     previewCard.style.display = "none";
+    document.body.classList.remove("quote-focus");
   }
 }
 
@@ -568,7 +633,7 @@ function render() {
 
         const priceInp = document.createElement("input");
         priceInp.type = "number";
-        priceInp.step = "1000";
+        priceInp.step = "100";
         priceInp.min = "0";
         priceInp.className = "price-input";
         priceInp.value = item.price;
@@ -679,7 +744,7 @@ function render() {
       box.innerHTML = `
         <div class="add-inline-row">
           <input type="text" class="edit-name" name="name" placeholder="새 시술 이름" required>
-          <input type="number" class="price-input" name="price" step="1000" min="0" placeholder="금액" required>
+          <input type="number" class="price-input" name="price" step="100" min="0" placeholder="금액" required>
         </div>
         <div class="add-inline-row">
           <select class="select-mini" name="type">
@@ -731,6 +796,54 @@ document.getElementById("editBtn").addEventListener("click", (e) => {
 document.getElementById("resetBtn").addEventListener("click", () => {
   Object.keys(selection).forEach(k => delete selection[k]);
   render();
+});
+
+async function copyQuoteText(btn) {
+  const text = document.getElementById("quoteText").textContent;
+  if (!text) return;
+  let ok = false;
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    try {
+      await navigator.clipboard.writeText(text);
+      ok = true;
+    } catch (e) {}
+  }
+  if (!ok) {
+    try {
+      const ta = document.createElement("textarea");
+      ta.value = text;
+      ta.setAttribute("readonly", "");
+      ta.style.position = "fixed";
+      ta.style.opacity = "0";
+      document.body.appendChild(ta);
+      ta.select();
+      ta.setSelectionRange(0, ta.value.length);
+      ok = document.execCommand("copy");
+      document.body.removeChild(ta);
+    } catch (e) {}
+  }
+  const orig = btn.textContent;
+  btn.textContent = ok ? "복사 완료!" : "길게 눌러 복사해 주세요";
+  setTimeout(() => { btn.textContent = orig; }, 1500);
+}
+
+document.getElementById("copyBtnInline").addEventListener("click", (e) => {
+  e.stopPropagation();
+  copyQuoteText(e.currentTarget);
+});
+
+document.getElementById("copyBtnFocus").addEventListener("click", (e) => {
+  copyQuoteText(e.currentTarget);
+});
+
+document.getElementById("previewCard").addEventListener("click", () => {
+  if (!document.getElementById("quoteText").textContent) return;
+  document.body.classList.add("quote-focus");
+  window.scrollTo({ top: 0, behavior: "smooth" });
+});
+
+document.getElementById("backCalcBtn").addEventListener("click", () => {
+  document.body.classList.remove("quote-focus");
 });
 
 render();
