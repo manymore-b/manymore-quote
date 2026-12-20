@@ -377,6 +377,37 @@ body.quote-focus .quote-focus-wrap {
   font-weight: 600;
   cursor: pointer;
 }
+.total-edit-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 6px;
+}
+.total-edit-inp {
+  width: 150px;
+  height: 38px;
+  padding: 0 10px;
+  border-radius: 10px;
+  border: 1px solid rgba(255,255,255,.45);
+  background: rgba(255,255,255,.18);
+  color: #fff;
+  font-family: inherit;
+  font-size: 20px;
+  font-weight: 800;
+  outline: none;
+}
+.total-edit-btn {
+  appearance: none;
+  border: 0;
+  border-radius: 999px;
+  padding: 5px 10px;
+  background: rgba(255,255,255,.22);
+  color: #fff;
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
 .note {
   margin-top: 12px;
   font-size: 12px;
@@ -396,7 +427,15 @@ body.quote-focus .quote-focus-wrap {
         <button type="button" class="pill-btn" id="resetBtn">초기화</button>
       </div>
     </div>
-    <div class="hero-total" id="totalAmt">0<span>원</span></div>
+    <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+      <div class="hero-total" id="totalAmt" style="cursor:pointer;" title="눌러서 금액 직접 수정">0<span>원</span></div>
+      <button type="button" class="total-edit-btn" id="editTotalBtn">금액 수정</button>
+    </div>
+    <div class="total-edit-wrap" id="totalEditWrap" style="display:none;">
+      <input type="number" class="total-edit-inp" id="totalOverrideInp" step="100" min="0" placeholder="최종 금액">
+      <button type="button" class="total-edit-btn" id="applyTotalBtn">적용</button>
+      <button type="button" class="total-edit-btn" id="autoTotalBtn">자동계산</button>
+    </div>
     <p class="hero-summary" id="summaryLine">원하시는 시술 항목을 눌러 보세요</p>
   </section>
 
@@ -500,6 +539,8 @@ function saveSections(secs) {
 }
 
 const selection = {};
+let manualTotal = null;
+let editingTotal = false;
 let editMode = false;
 let addingSecId = null;
 
@@ -529,20 +570,23 @@ function updateHero(secs) {
   const shop = getShopName();
   document.getElementById("heroLabel").textContent = `${shop} 시술 예상 견적`;
   const { lines, total } = calcLines(secs);
-  document.getElementById("totalAmt").innerHTML = `${formatWon(total)}<span>원</span>`;
+  const finalTotal = manualTotal !== null ? manualTotal : total;
+  document.getElementById("totalAmt").innerHTML = `${formatWon(finalTotal)}<span>원</span>`;
+  document.getElementById("editTotalBtn").textContent = manualTotal !== null ? "직접 수정됨" : "금액 수정";
   document.getElementById("summaryLine").textContent = lines.length
     ? lines.map(l => l.label).join(" · ")
-    : "원하시는 시술 항목을 눌러 보세요";
+    : (manualTotal !== null ? "직접 입력한 금액" : "원하시는 시술 항목을 눌러 보세요");
 
   const previewCard = document.getElementById("previewCard");
   const quoteText = document.getElementById("quoteText");
   const quoteFocusText = document.getElementById("quoteFocusText");
-  if (lines.length) {
+  if (lines.length || manualTotal !== null) {
     const fullQuote = [
       `[${shop} 네일 예상 견적 안내]`,
       ...lines.map(l => `• ${l.label} : ${formatWon(l.amount)}원`),
+      ...(manualTotal !== null && manualTotal !== total && lines.length ? [`• 금액 조정 : ${manualTotal - total > 0 ? "+" : ""}${formatWon(manualTotal - total)}원`] : []),
       "──────────",
-      `총 예상 금액 : ${formatWon(total)}원`,
+      `총 예상 금액 : ${formatWon(finalTotal)}원`,
       "(손톱 상태 및 추가 디자인에 따라 변동될 수 있어요)"
     ].join("\n");
     previewCard.style.display = "block";
@@ -870,7 +914,42 @@ document.getElementById("editBtn").addEventListener("click", (e) => {
 
 document.getElementById("resetBtn").addEventListener("click", () => {
   Object.keys(selection).forEach(k => delete selection[k]);
+  manualTotal = null;
+  editingTotal = false;
+  document.getElementById("totalEditWrap").style.display = "none";
   render();
+});
+
+function toggleTotalEditor() {
+  editingTotal = !editingTotal;
+  const wrap = document.getElementById("totalEditWrap");
+  wrap.style.display = editingTotal ? "inline-flex" : "none";
+  if (editingTotal) {
+    const inp = document.getElementById("totalOverrideInp");
+    const curText = document.getElementById("totalAmt").textContent.replace(/[^0-9]/g, "");
+    inp.value = curText || "";
+    inp.focus();
+  }
+}
+
+document.getElementById("totalAmt").addEventListener("click", toggleTotalEditor);
+document.getElementById("editTotalBtn").addEventListener("click", toggleTotalEditor);
+
+document.getElementById("applyTotalBtn").addEventListener("click", () => {
+  const val = Number(document.getElementById("totalOverrideInp").value);
+  if (!Number.isNaN(val) && val >= 0) {
+    manualTotal = val;
+  }
+  editingTotal = false;
+  document.getElementById("totalEditWrap").style.display = "none";
+  updateHero(loadSections());
+});
+
+document.getElementById("autoTotalBtn").addEventListener("click", () => {
+  manualTotal = null;
+  editingTotal = false;
+  document.getElementById("totalEditWrap").style.display = "none";
+  updateHero(loadSections());
 });
 
 async function copyQuoteText(btn) {
