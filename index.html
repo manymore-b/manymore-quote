@@ -405,6 +405,10 @@ body.quote-focus .quote-focus-wrap {
       <h2 class="sec-title">내 샵 이름 설정</h2>
     </div>
     <input type="text" class="edit-name" id="shopInput" style="width:100%;" placeholder="예: 매니모어">
+    <form id="addSecForm" style="display:flex; gap:6px; margin-top:10px;">
+      <input type="text" class="edit-name" id="newSecInput" placeholder="새 카테고리 이름 (예: 이달의 아트, 패디)">
+      <button type="submit" class="btn-mini" style="height:38px; padding:0 12px; background:var(--key); color:var(--on-key);">+ 카테고리</button>
+    </form>
   </section>
 
   <main class="grid" id="grid"></main>
@@ -566,12 +570,61 @@ function render() {
 
     const head = document.createElement("div");
     head.className = "sec-head";
-    const h2 = document.createElement("h2");
-    h2.className = "sec-title";
-    h2.textContent = sec.title;
-    head.appendChild(h2);
 
     if (editMode) {
+      head.style.flexWrap = "wrap";
+      const secTitleInp = document.createElement("input");
+      secTitleInp.type = "text";
+      secTitleInp.className = "edit-name";
+      secTitleInp.style.fontWeight = "700";
+      secTitleInp.value = sec.title;
+      secTitleInp.placeholder = "카테고리 이름";
+      secTitleInp.addEventListener("input", () => {
+        const cur = loadSections();
+        cur[sIdx].title = secTitleInp.value;
+        saveSections(cur);
+      });
+
+      const secUp = document.createElement("button");
+      secUp.type = "button";
+      secUp.className = "move-btn";
+      secUp.disabled = sIdx === 0;
+      secUp.innerHTML = SVG.up;
+      secUp.addEventListener("click", () => {
+        if (sIdx === 0) return;
+        const cur = loadSections();
+        [cur[sIdx - 1], cur[sIdx]] = [cur[sIdx], cur[sIdx - 1]];
+        saveSections(cur);
+        render();
+      });
+
+      const secDown = document.createElement("button");
+      secDown.type = "button";
+      secDown.className = "move-btn";
+      secDown.disabled = sIdx === secs.length - 1;
+      secDown.innerHTML = SVG.down;
+      secDown.addEventListener("click", () => {
+        const cur = loadSections();
+        if (sIdx >= cur.length - 1) return;
+        [cur[sIdx], cur[sIdx + 1]] = [cur[sIdx + 1], cur[sIdx]];
+        saveSections(cur);
+        render();
+      });
+
+      const secDel = document.createElement("button");
+      secDel.type = "button";
+      secDel.className = "del-btn";
+      secDel.innerHTML = SVG.trash;
+      secDel.addEventListener("click", () => {
+        const cur = loadSections();
+        const removed = cur.splice(sIdx, 1)[0];
+        if (removed && removed.items) {
+          removed.items.forEach(it => delete selection[it.id]);
+        }
+        saveSections(cur);
+        render();
+      });
+
       const addBtn = document.createElement("button");
       addBtn.type = "button";
       addBtn.className = "btn-mini";
@@ -580,7 +633,17 @@ function render() {
         addingSecId = addingSecId === sec.id ? null : sec.id;
         render();
       });
+
+      head.appendChild(secUp);
+      head.appendChild(secDown);
+      head.appendChild(secTitleInp);
+      head.appendChild(secDel);
       head.appendChild(addBtn);
+    } else {
+      const h2 = document.createElement("h2");
+      h2.className = "sec-title";
+      h2.textContent = sec.title;
+      head.appendChild(h2);
     }
     card.appendChild(head);
 
@@ -783,6 +846,18 @@ function render() {
 document.getElementById("shopInput").addEventListener("input", (e) => {
   try { localStorage.setItem("nail_quote_shop_name", e.target.value.trim() || "매니모어"); } catch (err) {}
   updateHero(loadSections());
+});
+
+document.getElementById("addSecForm").addEventListener("submit", (e) => {
+  e.preventDefault();
+  const inp = document.getElementById("newSecInput");
+  const title = inp.value.trim();
+  if (!title) return;
+  const cur = loadSections();
+  cur.push({ id: "sec_" + Date.now().toString(36), title, items: [] });
+  saveSections(cur);
+  inp.value = "";
+  render();
 });
 
 document.getElementById("editBtn").addEventListener("click", (e) => {
